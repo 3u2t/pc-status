@@ -1,0 +1,8 @@
+# local config (contains your token)
+agent/config.json
+agent/agent.log
+
+# wrangler
+worker/.wrangler/
+node_modules/
+.DS_Store

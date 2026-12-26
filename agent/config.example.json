@@ -1,0 +1,5 @@
+{
+  "workerUrl": "https://pc-status.example.workers.dev/heartbeat",
+  "token": "PASTE_TOKEN_HERE",
+  "intervalMs": 30000
+}
