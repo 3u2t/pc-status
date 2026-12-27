@@ -2,14 +2,14 @@
 
 A tiny self-hosted "is my PC online?" indicator.
 
-A small agent runs quietly on your Windows PC and sends a heartbeat every 30 seconds. A Cloudflare Worker stores the last heartbeat in Workers KV. Your website or anything else can ask the Worker whether the PC is online and when it was last seen.
+A small agent runs quietly on your Windows PC and sends a heartbeat every 30 seconds. A Cloudflare Worker stores the last heartbeat in Cloudflare D1. Your website or anything else can ask the Worker whether the PC is online and when it was last seen.
 
-No accounts, no database, no framework. Just one Worker, one small Node script, and Windows Task Scheduler.
+No framework. Just one Worker, one D1 database, one small Node script, and Windows Task Scheduler.
 
 ## How it works
 
 ```
-PC agent  --POST /heartbeat-->  Cloudflare Worker  -->  Workers KV
+PC agent  --POST /heartbeat-->  Cloudflare Worker  -->  Cloudflare D1
                                      ^
                                     /
 Website / anything  <--GET /status--+
@@ -31,15 +31,18 @@ Website / anything  <--GET /status--+
 cd worker
 npm install -g wrangler          # or use: npx wrangler ...
 wrangler login
-wrangler kv namespace create PC_STATUS
+wrangler d1 create pc-status
 ```
 
-Copy the namespace ID into `worker/wrangler.toml`, then:
+Copy the database ID into `worker/wrangler.toml`, create the table, then deploy:
 
 ```sh
+wrangler d1 execute pc-status --remote --command "CREATE TABLE IF NOT EXISTS status (id INTEGER PRIMARY KEY CHECK (id = 1), last_seen INTEGER NOT NULL, host TEXT NOT NULL DEFAULT '')"
 wrangler deploy
 wrangler secret put STATUS_TOKEN
 ```
+
+> Why D1 and not Workers KV? The agent writes every 30 seconds (~2,880 writes/day), which is above the free KV limit of 1,000 writes/day. D1's free plan includes 100,000 rows written per day.
 
 `wrangler secret put` asks for a value — type any long random string. That's your heartbeat token. Keep it around, the PC agent needs the same value.
 
@@ -80,7 +83,7 @@ If it says `heartbeat sent`, install the scheduled task:
 powershell -ExecutionPolicy Bypass -File install-task.ps1
 ```
 
-That's it. The task `pc-status-agent` starts automatically at logon, runs completely hidden (no console window) and restarts itself if it stops.
+That's it. The task `3u2t-pc-agent` starts automatically at logon, runs completely hidden (no console window) and restarts itself if it stops.
 
 To remove it again:
 
@@ -119,7 +122,7 @@ Response: `{ "ok": true, "now": 1798322244633 }`
 ```
 worker/
   worker.js          Cloudflare Worker (heartbeat + status API)
-  wrangler.toml      Worker config (add your KV namespace id)
+  wrangler.toml      Worker config (add your D1 database id)
 agent/
   pc-agent.js        Node script that sends heartbeats
   config.example.json

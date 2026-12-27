@@ -1,14 +1,18 @@
 /**
  * pc-status — Cloudflare Worker
  *
- * Stores the latest heartbeat in Workers KV and exposes the PC's online state.
+ * Stores the latest heartbeat in Cloudflare D1 and exposes the PC's online state.
+ *
+ * Why D1 instead of Workers KV: the agent writes every 30 seconds (~2,880 writes/day),
+ * which exceeds the free KV write limit (1,000/day). D1 allows 100,000 rows written/day
+ * on the free plan.
  *
  * Routes:
  *   POST /heartbeat  (Authorization: Bearer <STATUS_TOKEN>)  -> { ok: true, now }
  *   GET  /status                                             -> { online, lastSeen, now }
  *
  * Bindings:
- *   PC_STATUS     KV namespace
+ *   PC_STATUS_DB  D1 database (table: status)
  *   STATUS_TOKEN  secret (set with `wrangler secret put STATUS_TOKEN`)
  */
 
@@ -41,7 +45,7 @@ export default {
 
     if (url.pathname === '/heartbeat' && request.method === 'POST') {
       const auth = request.headers.get('Authorization') || '';
-      if (!env.STATUS_TOKEN || auth !== `Bearer ${env.STATUS_TOKEN}`) {
+      if (!env.STATUS_TOKEN || auth !== 'Bearer ' + env.STATUS_TOKEN) {
         return json({ error: 'unauthorized' }, 401);
       }
 
@@ -51,23 +55,30 @@ export default {
       } catch {}
 
       const now = Date.now();
-      const entry = {
-        lastSeen: now,
-        host: String((info && info.host) || '').slice(0, 64),
-      };
+      const host = String((info && info.host) || '').slice(0, 64);
 
-      await env.PC_STATUS.put('status', JSON.stringify(entry));
+      try {
+        await env.PC_STATUS_DB.prepare(
+          'INSERT INTO status (id, last_seen, host) VALUES (1, ?, ?) ' +
+          'ON CONFLICT(id) DO UPDATE SET last_seen = excluded.last_seen, host = excluded.host'
+        ).bind(now, host).run();
+      } catch (e) {
+        return json({ error: 'storage' }, 500);
+      }
+
       return json({ ok: true, now });
     }
 
     if (url.pathname === '/status' && request.method === 'GET') {
-      let status = null;
+      let row = null;
       try {
-        status = await env.PC_STATUS.get('status', 'json');
+        row = await env.PC_STATUS_DB.prepare(
+          'SELECT last_seen, host FROM status WHERE id = 1'
+        ).first();
       } catch {}
 
       const now = Date.now();
-      const lastSeen = (status && status.lastSeen) || 0;
+      const lastSeen = row ? Number(row.last_seen) || 0 : 0;
       const online = lastSeen > 0 && now - lastSeen < ONLINE_WINDOW_MS;
 
       return json({ online, lastSeen: lastSeen || null, now });

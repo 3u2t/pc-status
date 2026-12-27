@@ -1,13 +1,15 @@
 name = "pc-status"
 main = "worker.js"
 compatibility_date = "2026-12-01"
+workers_dev = false
 
-# Workers KV namespace that stores the latest heartbeat.
-# Create one with: npx wrangler kv namespace create PC_STATUS
-# then paste its id here.
-[[kv_namespaces]]
-binding = "PC_STATUS"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+# D1 database that stores the latest heartbeat.
+# Create one with: wrangler d1 create pc-status
+# then paste its database_id here and create the table (see README).
+[[d1_databases]]
+binding = "PC_STATUS_DB"
+database_name = "pc-status"
+database_id = "7d50d5b7-747a-42ac-ad54-eccd7f021d36"
 
 # Optional: serve the Worker on your own domain.
 # routes = [
@@ -15,4 +17,4 @@ id = "REPLACE_WITH_KV_NAMESPACE_ID"
 # ]
 
 # Secret (not stored in this file):
-#   npx wrangler secret put STATUS_TOKEN
+#   wrangler secret put STATUS_TOKEN
